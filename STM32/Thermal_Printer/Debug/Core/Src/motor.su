@@ -1,0 +1,12 @@
+../Core/Inc/hw.h:26:24:HW_Micros	4	static
+../Core/Inc/hw.h:32:20:HW_DelayUs	24	static
+../Core/Src/motor.c:26:6:Motor_SetCurrent	24	static
+../Core/Src/motor.c:39:6:Motor_SetReverse	16	static
+../Core/Src/motor.c:45:6:Motor_Init	8	static
+../Core/Src/motor.c:67:6:Motor_Enable	8	static
+../Core/Src/motor.c:73:6:Motor_Disable	8	static
+../Core/Src/motor.c:79:9:Motor_IsEnabled	4	static
+../Core/Src/motor.c:84:6:Motor_StepPulse	8	static
+../Core/Src/motor.c:91:10:Motor_AccelTime	16	static
+../Core/Src/motor.c:104:9:Motor_AccelNext	16	static
+../Core/Src/motor.c:122:10:Motor_MinStepTime	24	static

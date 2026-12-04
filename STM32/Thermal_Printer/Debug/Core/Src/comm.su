@@ -1,0 +1,10 @@
+../Core/Src/comm.c:37:17:crc16_update	16	static
+../Core/Src/comm.c:49:13:put16	16	static
+../Core/Src/comm.c:55:13:put32	16	static
+../Core/Src/comm.c:63:17:get16	16	static
+../Core/Src/comm.c:69:13:send_response	24	static
+../Core/Src/comm.c:98:13:config_to_bytes	16	static
+../Core/Src/comm.c:111:13:handle_frame	64	static
+../Core/Src/comm.c:212:13:parse_byte	16	static
+../Core/Src/comm.c:282:6:Comm_Init	8	static
+../Core/Src/comm.c:290:6:Comm_Poll	24	static

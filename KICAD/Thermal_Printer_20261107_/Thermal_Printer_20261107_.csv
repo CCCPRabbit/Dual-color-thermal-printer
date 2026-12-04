@@ -1,0 +1,23 @@
+Qty,Value,Footprint,
+1,470uF/16V,Capacitor_SMD:CP_Elec_8x10,470uF/16V 8PI 10mm
+1,10uF,Capacitor_SMD:C_1206_3216Metric,10uF/3216
+1,100uF/25V,Capacitor_SMD:CP_Elec_8x6.2,100uF/25V 8PI 6.2mm
+1,33uF/25V,Capacitor_SMD:CP_Elec_5x5.3,33uF/25V 5PI 5.3mm
+1,Screw_Terminal_01x02,TerminalBlock_Philmore:TerminalBlock_Philmore_TB132_1x02_P5.00mm_Horizontal,BR-500C-2
+1,Conn_01x04,Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical,PINHEADER_1x04_P2.54mm_Vertical
+1,Conn_01x30_MountingPin,Connector_MODDSG:Amphenol_SFW30S-2STE1LF_1x30-1MP_P1.0mm_Vertical,SFW30S-2STE1LF_1x30-1MP
+1,Conn_ARM_JTAG_SWD_20,Connector_IDC:IDC-Header_2x10_P2.54mm_Vertical,IDC 20pin(JTAG)
+1,FDS4435BZ,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,
+1,MMBT2222A,Package_TO_SOT_SMD:SOT-23,
+4,4.7K,Resistor_SMD:R_0603_1608Metric,
+4,1K,Resistor_SMD:R_0603_1608Metric,
+5,10K,Resistor_SMD:R_0603_1608Metric,
+1,220,Resistor_SMD:R_0603_1608Metric,
+4,100,Resistor_SMD:R_0603_1608Metric,
+1,47K,Resistor_SMD:R_0603_1608Metric,
+2,1,Resistor_SMD:R_1206_3216Metric,
+1,TestPoint,Connector_PinHeader_2.54mm:PinHeader_1x01_P2.54mm_Vertical,
+1,LM1117MP-3.3,Package_TO_SOT_SMD:SOT-223-3_TabPin2,
+1,TC78S600FTG,Package_DFN_QFN:QFN-24-1EP_4x4mm_P0.5mm_EP2.5x2.5mm,
+1,STM32F103C8Tx,Package_QFP:LQFP-48_7x7mm_P0.5mm,
+1,8MHz,Crystal:Crystal_SMD_HC49-SD,

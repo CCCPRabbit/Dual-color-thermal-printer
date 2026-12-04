@@ -1,0 +1,10 @@
+../Core/Inc/head.h:29:20:Head_StrobeOff	4	static
+../Core/Inc/hw.h:26:24:HW_Micros	4	static
+../Core/Inc/hw.h:32:20:HW_DelayUs	24	static
+../Core/Src/head.c:20:6:Head_Init	8	static
+../Core/Src/head.c:28:6:Head_Power	16	static
+../Core/Src/head.c:35:9:Head_IsPowered	4	static
+../Core/Src/head.c:40:9:Head_Load	16	static
+../Core/Src/head.c:54:10:Head_BlockMask	16	static
+../Core/Src/head.c:68:6:Head_PulsePrepare	48	static
+../Core/Src/head.c:92:10:Head_PulseUs	48	static
