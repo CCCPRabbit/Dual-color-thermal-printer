@@ -15,7 +15,7 @@ train, sensors, springs) are not modelled.
 
 Coordinate system (mm):
     origin = left / front / bottom corner of the envelope
-    +X = across the paper (motor + gear housing on the left, X 0..69.8 (D))
+    +X = across the paper (motor + gear housing on the right, X 0..69.8 (D))
     +Y = towards the back (platen at the front, FPC leaves at the back, Y 0..32.7 (D))
     +Z = up, bottom = mounting face, paper leaves through the top (Z 0..15.3 (D))
 """
@@ -158,6 +158,14 @@ for i in range(FPC_PINS):
     p = box(x - 0.3, FPC_END_Y - 4.0, FPC_Z + FPC_T, x + 0.3, FPC_END_Y - 0.2, FPC_Z + FPC_T + 0.03)
     pads = p if pads is None else pads.fuse(p)
 add("FPCContacts", pads, GOLD)
+
+# ---------------------------------------------------------------- orientation
+# Everything above is laid out in the drawing's X (Fig. 7-2, third-angle,
+# motor at drawing-left). The drawing shows the paper leaving through the
+# drawing-bottom face; we put that face on top (+Z). Flipping Z alone would
+# mirror the part, so X is flipped too (= 180 deg rotation about Y):
+# seen from the front with paper coming out of the top, the motor is on the right.
+parts = [(n, s.mirror(V(W / 2.0, 0, 0), V(1, 0, 0)), c) for n, s, c in parts]
 
 # ---------------------------------------------------------------- export
 doc = App.newDocument("LTP01")   # becomes the STEP assembly name
