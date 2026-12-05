@@ -1,0 +1,4 @@
+# FreeCAD run logs and automatic backups
+*.log
+*.FCBak
+__pycache__/

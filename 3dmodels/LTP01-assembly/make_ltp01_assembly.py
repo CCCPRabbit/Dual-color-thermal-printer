@@ -1,31 +1,43 @@
 # -*- coding: utf-8 -*-
 """
-Combined assembly of everything modelled so far for the LTP01-245-11 printer:
+FreeCAD assembly (Assembly workbench, FreeCAD 1.1) of everything modelled for the
+LTP01-245-11 printer:
     LTP01-245-11 mechanism        ../LTP01-245-11/LTP01-245-11.step
     paper holder + platen holder  ../LTP01-holders/LTP01_holders_assembly.step
-Run the two generator scripts first, then:
-    "C:\\Program Files\\FreeCAD 1.1\\bin\\freecadcmd.exe" make_ltp01_assembly.py
-Writes LTP01_printer_assembly.step (nested assembly, coloured) and
-LTP01_printer_assembly.wrl (KiCad-scaled VRML) next to this script.
 
-Structure:
+Run the two generator scripts first. This one needs the FreeCAD GUI (for part
+colours), so run it with an off-screen Qt platform - no window appears:
+    $env:QT_QPA_PLATFORM = "offscreen"
+    & "C:\\Program Files\\FreeCAD 1.1\\bin\\freecad.exe" make_ltp01_assembly.py
+Output next to this script:
+    LTP01_printer_assembly.FCStd   the assembly - open it in FreeCAD
+    LTP01_printer_assembly.step    same, exported (coloured, nested)
+    LTP01_printer_assembly.wrl     same, KiCad-scaled VRML
+    make_ltp01_assembly.log        what the run did
+
+Assembly tree:
     LTP01_Printer_Assembly
-        LTP01-245-11      (mechanism, 20 parts)
-        PaperHolder       (printed base)
-        PlatenHolder      (printed door, shown closed)
+        Joints
+            Ground_LTP01      mechanism grounded
+            Ground_Paper      paper holder grounded (printer screws onto it)
+            Hinge             revolute: platen holder <-> paper holder hinge hole
+        LTP01-245-11          App::Part, 20 parts
+        PaperHolder
+        PlatenHolder          drag it in FreeCAD to swing the door open
 All parts keep the shared coordinates of the source models (printer mounting face Z = 0).
 """
 import os
 import re
+import traceback
 
 import FreeCAD as App
-import Import
-import Part
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MECH_STEP = os.path.normpath(os.path.join(HERE, "..", "LTP01-245-11", "LTP01-245-11.step"))
 HOLD_STEP = os.path.normpath(os.path.join(HERE, "..", "LTP01-holders", "LTP01_holders_assembly.step"))
 NAME = "LTP01_printer_assembly"
+HINGE_GAP = 0.3          # door hinge plate <-> base ear clearance (GAP in make_ltp01_holders.py)
+PIN_R = 1.6              # hinge hole radius (PIN_HOLE / 2 in make_ltp01_holders.py)
 
 # colours by part-name prefix (same as make_ltp01_245_11.py) + printed parts
 COLOURS = [
@@ -40,6 +52,13 @@ COLOURS = [
     ("PaperHolder", (0.86, 0.86, 0.82)), ("PlatenHolder", (0.25, 0.42, 0.68)),
 ]
 
+log_lines = []
+
+
+def log(msg):
+    log_lines.append(str(msg))
+    print(msg)
+
 
 def colour_of(label):
     for prefix, col in COLOURS:
@@ -50,6 +69,7 @@ def colour_of(label):
 
 def load(path):
     """Import a STEP into a scratch document; return [(label, shape)] of its leaf parts."""
+    import Import
     d = App.newDocument("src%d" % len(App.listDocuments()))
     Import.insert(path, d.Name)
     out = [(o.Label, o.Shape.copy()) for o in d.Objects
@@ -58,49 +78,22 @@ def load(path):
     return out
 
 
-# mechanism: the importer splits the 30 FPC contacts into separate parts -> regroup
-mech = []
-for label, shape in load(MECH_STEP):
-    base = re.sub(r"\d{3}$", "", label)
-    if mech and base == "FPCContacts" and mech[-1][0] == "FPCContacts":
-        mech[-1] = ("FPCContacts", Part.makeCompound(mech[-1][1].Solids + shape.Solids))
-    else:
-        mech.append((base, shape))
-holders = [(l, s) for l, s in load(HOLD_STEP) if l in ("PaperHolder", "PlatenHolder")]
-assert [l for l, _ in holders] == ["PaperHolder", "PlatenHolder"], holders
-assert len(mech) == 20, [l for l, _ in mech]
-
-# ------------------------------------------------------------------ build nested document
-doc = App.newDocument("LTP01_Printer_Assembly")
-top = doc.addObject("App::Part", "LTP01_Printer_Assembly")
-sub = doc.addObject("App::Part", "LTP01_245_11")
-sub.Label = "LTP01-245-11"
-top.addObject(sub)
-leaves = []                       # (label, shape) in export order
-for label, shape in mech:
-    o = doc.addObject("Part::Feature", label)
-    o.Label = label
-    o.Shape = shape
-    sub.addObject(o)
-    leaves.append((label, shape))
-for label, shape in holders:
-    o = doc.addObject("Part::Feature", label)
-    o.Label = label
-    o.Shape = shape
-    top.addObject(o)
-    leaves.append((label, shape))
-doc.recompute()
-
-step_path = os.path.join(HERE, NAME + ".step")
-Import.export([top], step_path)
+def hinge_edge(shape, pick):
+    """Name of the hinge-hole circle edge (radius PIN_R, axis along X) chosen by `pick`."""
+    cands = []
+    for i, e in enumerate(shape.Edges):
+        c = e.Curve
+        if c.TypeId == "Part::GeomCircle" and abs(c.Radius - PIN_R) < 1e-6 and abs(abs(c.Axis.x) - 1) < 1e-6:
+            cands.append((c.Center.x, "Edge%d" % (i + 1)))
+    return pick(cands)[1], cands
 
 
-def colour_step(path):
-    """freecadcmd writes no colours: add one AP214 STYLED_ITEM per solid, in export order."""
+def colour_step(path, leaves):
+    """FreeCAD's STEP export drops the colours: add one AP214 STYLED_ITEM per solid."""
     txt = open(path).read()
-    products = re.findall(r"^#\d+ = PRODUCT\('([^']*)'", txt, re.M)
-    leaf_products = [p for p in products if p not in ("LTP01_Printer_Assembly", "LTP01-245-11", "LTP01_245_11")]
-    assert leaf_products == [l for l, _ in leaves], (products, [l for l, _ in leaves])
+    labels = [l for l, _ in leaves]
+    products = [p for p in re.findall(r"^#\d+ = PRODUCT\('([^']*)'", txt, re.M) if p in labels]
+    assert products == labels, (products, labels)
     breps = ["#" + n for n in re.findall(r"^#(\d+) = MANIFOLD_SOLID_BREP\(", txt, re.M)]
     assert len(breps) == sum(len(s.Solids) for _, s in leaves), len(breps)
     ctx = re.search(r"^#\d+ = SHAPE_REPRESENTATION\('',\([^;]*?\),#(\d+)\);", txt, re.M | re.S).group(1)
@@ -126,14 +119,103 @@ def colour_step(path):
                % (nid, ",".join(styled), ctx))
     i = txt.rfind("ENDSEC;")
     open(path, "w").write(txt[:i] + "\n".join(ent) + "\n" + txt[i:])
-    return len(styled)
 
 
-n_styled = colour_step(step_path)
+def build():
+    import Import
+    import Part
+    import JointObject
+    import UtilsAssembly  # noqa: F401  (loads the Assembly module)
 
+    mech = []
+    for label, shape in load(MECH_STEP):
+        base = re.sub(r"\d{3}$", "", label)
+        if mech and base == "FPCContacts" and mech[-1][0] == "FPCContacts":   # importer splits the 30 pads
+            mech[-1] = ("FPCContacts", Part.makeCompound(mech[-1][1].Solids + shape.Solids))
+        else:
+            mech.append((base, shape))
+    holders = [(l, s) for l, s in load(HOLD_STEP) if l in ("PaperHolder", "PlatenHolder")]
+    assert [l for l, _ in holders] == ["PaperHolder", "PlatenHolder"], holders
+    assert len(mech) == 20, [l for l, _ in mech]
 
-def write_wrl(path):
-    """VRML 2.0 for KiCad (1 unit = 2.54 mm), one coloured mesh per part."""
+    doc = App.newDocument("LTP01_Printer_Assembly")
+    asm = doc.addObject("Assembly::AssemblyObject", "LTP01_Printer_Assembly")
+    asm.Type = "Assembly"                           # as the GUI command does; the solver needs it
+    joints = asm.newObject("Assembly::JointGroup", "Joints")
+
+    def feature(label, shape, parent):
+        o = doc.addObject("Part::Feature", label)
+        o.Label = label
+        o.Shape = shape
+        parent.addObject(o)
+        o.ViewObject.ShapeAppearance = [App.Material(DiffuseColor=colour_of(label))]
+        return o
+
+    sub = doc.addObject("App::Part", "LTP01_245_11")
+    sub.Label = "LTP01-245-11"
+    asm.addObject(sub)
+    leaves = [(l, s) for l, s in mech]
+    for label, shape in mech:
+        feature(label, shape, sub)
+    paper = feature("PaperHolder", holders[0][1], asm)
+    door = feature("PlatenHolder", holders[1][1], asm)
+    leaves += holders
+    doc.recompute()
+
+    for name, obj in (("Ground_LTP01", sub), ("Ground_Paper", paper)):
+        g = joints.newObject("App::FeaturePython", name)
+        JointObject.GroundedJoint(g, obj)
+        if App.GuiUp:
+            JointObject.ViewProviderGroundedJoint(g.ViewObject)
+
+    # hinge: door plate inner face (x < 0, largest) on the base ear outer face (smallest x)
+    e_door, c_door = hinge_edge(door.Shape, lambda c: max(x for x in c if x[0] < 0))
+    e_paper, c_paper = hinge_edge(paper.Shape, min)
+    log("hinge edges door %s %s / paper %s %s" % (e_door, c_door, e_paper, c_paper))
+    hinge = joints.newObject("App::FeaturePython", "Hinge")
+    JointObject.Joint(hinge, 1)                     # 1 = Revolute
+    if App.GuiUp:
+        JointObject.ViewProviderJoint(hinge.ViewObject)
+    refs = [[paper, [e_paper, e_paper]], [door, [e_door, e_door]]]   # circle edge twice = its centre
+    c_door_local = door.Shape.getElement(e_door).Curve.Center
+    c_paper = paper.Shape.getElement(e_paper).Curve.Center
+
+    def misfit():
+        """Hinge-hole centre of the door vs the base ear: (axis offset, off-axis error)."""
+        c = door.Placement.multVec(c_door_local)
+        return c.x - c_paper.x, ((c.y - c_paper.y) ** 2 + (c.z - c_paper.z) ** 2) ** 0.5
+
+    chosen = None
+    for dz in (HINGE_GAP, -HINGE_GAP):              # circle axes may point either way
+        hinge.Offset2 = App.Placement(App.Vector(0, 0, dz), App.Rotation())
+        hinge.Proxy.setJointConnectors(hinge, refs)
+        # start from a wrong pose: the joint must pull the door back onto the hinge axis
+        door.Placement = App.Placement(App.Vector(0, 4, 6), App.Rotation(App.Vector(1, 0, 0), 25))
+        asm.solve()
+        ax, off = misfit()
+        log("offset %+.1f: from a wrong pose -> axis offset %.3f, off-axis %.4f, door %s"
+            % (dz, ax, off, door.Placement))
+        if abs(abs(ax) - HINGE_GAP) < 1e-3 and off < 1e-3 and ax < 0:
+            chosen = dz
+            break
+    assert chosen is not None, "hinge joint does not hold the door on its axis"
+    door.Placement = App.Placement()                # closed, as modelled
+    asm.solve()
+    log("final door placement %s, misfit %s" % (door.Placement, misfit()))
+    doc.recompute()
+
+    fcstd = os.path.join(HERE, NAME + ".FCStd")
+    if os.path.exists(fcstd):
+        os.remove(fcstd)                            # else FreeCAD leaves a .FCBak backup
+    doc.saveAs(fcstd)
+    log("saved %s" % fcstd)
+
+    step = os.path.join(HERE, NAME + ".step")
+    Import.export([asm], step)
+    colour_step(step, leaves)
+    txt = open(step).read()
+    log("step: %d solids, %d colours" % (txt.count("MANIFOLD_SOLID_BREP("), txt.count("COLOUR_RGB(")))
+
     s = 1.0 / 2.54
     out = ["#VRML V2.0 utf8", "# %s - generated by make_ltp01_assembly.py" % NAME]
     for label, shape in leaves:
@@ -145,12 +227,17 @@ def write_wrl(path):
         out.append("] } coordIndex [")
         out.append(",\n".join("%d,%d,%d,-1" % t for t in tris))
         out.append("] } }  # " + label)
-    with open(path, "w") as f:
+    with open(os.path.join(HERE, NAME + ".wrl"), "w") as f:
         f.write("\n".join(out) + "\n")
+    log("done")
 
 
-write_wrl(os.path.join(HERE, NAME + ".wrl"))
-bb = Part.makeCompound([s for _, s in leaves]).BoundBox
-print("PARTS %d  SOLIDS %d  STYLED %d" % (len(leaves), sum(len(s.Solids) for _, s in leaves), n_styled))
-print("BBOX X %.2f..%.2f  Y %.2f..%.2f  Z %.2f..%.2f" % (bb.XMin, bb.XMax, bb.YMin, bb.YMax, bb.ZMin, bb.ZMax))
-print("WROTE", step_path)
+try:
+    build()
+except Exception:
+    log(traceback.format_exc())
+finally:
+    with open(os.path.join(HERE, "make_ltp01_assembly.log"), "w") as f:
+        f.write("\n".join(log_lines) + "\n")
+    if App.GuiUp:
+        os._exit(0)
