@@ -149,7 +149,7 @@ namespace ThermalPrinterGui
             GroupBox gbCfg = new GroupBox();
             gbCfg.Text = "인쇄 설정";
             gbCfg.SetBounds(8, 288, 304, 300);
-            nuEBlack = MakeNum(gbCfg, "검정 에너지 (25℃)", "µJ", 22, 50, 600, 340, 5);
+            nuEBlack = MakeNum(gbCfg, "검정 에너지 (스텝당)", "µJ", 22, 50, 600, 500, 5);
             nuEColor = MakeNum(gbCfg, "오렌지 에너지 (스텝당)", "µJ", 49, 50, 600, 340, 5);
             nuTcBlack = MakeNum(gbCfg, "검정 온도계수", "nJ/℃", 76, 0, 6000, 2700, 50);
             nuTcColor = MakeNum(gbCfg, "오렌지 온도계수", "nJ/℃", 103, 0, 6000, 2700, 50);

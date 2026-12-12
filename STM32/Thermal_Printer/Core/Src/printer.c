@@ -3,7 +3,7 @@
   *
   * One dot line (0.125 mm) = 4 motor steps = 2 half dot lines.
   *
-  * Two colour paper (orange / black) at VP = 9 V. Found with pulse_test.c: orange needs a
+  * Two colour paper (orange / black) at VP = 9 V. Found with pulse tests: orange needs a
   * LOW heater power (the energy alone does not decide the colour), black needs the full
   * power. A dot line is therefore heated in two ways:
   *   colour dots: round robin chopping on EVERY motor step. The six DST blocks take turns
@@ -110,7 +110,7 @@ static void config_defaults(void)
    * Colour: energy of one motor step in round robin mode (4 steps per dot line). From the
    * pulse test at VP = 9 V: 340 uJ is about 650 us on time per step (600 .. 700 us was
    * orange, 800 us and more turned brown). */
-  s_cfg.e_black_uJ   = 340;
+  s_cfg.e_black_uJ   = 500;
   s_cfg.e_color_uJ   = 340;
   s_cfg.tc_black_nJ  = 2700;
   s_cfg.tc_color_nJ  = 2700;

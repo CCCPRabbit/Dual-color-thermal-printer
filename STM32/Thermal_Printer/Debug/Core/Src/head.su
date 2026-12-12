@@ -1,6 +1,6 @@
 ../Core/Inc/head.h:29:20:Head_StrobeOff	4	static
-../Core/Inc/hw.h:26:24:HW_Micros	4	static
-../Core/Inc/hw.h:32:20:HW_DelayUs	24	static
+../Core/Inc/hw.h:25:24:HW_Micros	4	static
+../Core/Inc/hw.h:31:20:HW_DelayUs	24	static
 ../Core/Src/head.c:20:6:Head_Init	8	static
 ../Core/Src/head.c:28:6:Head_Power	16	static
 ../Core/Src/head.c:35:9:Head_IsPowered	4	static

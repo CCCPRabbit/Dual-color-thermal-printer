@@ -1,26 +1,22 @@
 /**
   * comm.c - serial protocol handler (see protocol.h)
   *
-  * RX: USART1 with DMA1 channel 5 in circular mode into a ring buffer that is
-  *     drained from the main loop. TX: short blocking transmits.
+  * RX: USART1 with DMA1 channel 5 in circular mode into the ring buffer of
+  *     uart_dma_fifo.c, drained from the main loop. TX: short blocking transmits.
   */
 #include <string.h>
 #include "comm.h"
 #include "protocol.h"
 #include "printer.h"
 #include "hw.h"
+#include "uart_dma_fifo.h"
 
 extern UART_HandleTypeDef huart1;
-extern DMA_HandleTypeDef  hdma_usart1_rx;
 
-#define RX_RING_SIZE        2048U
 #define FRAME_TIMEOUT_MS    100U        /* gap inside a frame -> resynchronise */
 #define TX_MAX              64U
 
 enum { ST_SYNC1 = 0, ST_SYNC2, ST_HEADER, ST_PAYLOAD, ST_CRC };
-
-static uint8_t  s_rx_ring[RX_RING_SIZE];
-static uint16_t s_rx_rd;
 
 static uint8_t  s_state;
 static uint8_t  s_hdr[4];               /* cmd, seq, len_l, len_h */
@@ -281,18 +277,20 @@ static void parse_byte(uint8_t b)
 
 void Comm_Init(void)
 {
-  s_rx_rd = 0;
   s_state = ST_SYNC1;
   s_last_byte_ms = HAL_GetTick();
-  (void)HAL_UART_Receive_DMA(&huart1, s_rx_ring, RX_RING_SIZE);
+  (void)uart_rx_init(&huart1);
 }
 
 void Comm_Poll(void)
 {
-  uint16_t wr = (uint16_t)((RX_RING_SIZE - __HAL_DMA_GET_COUNTER(&hdma_usart1_rx)) % RX_RING_SIZE);
   uint32_t now = HAL_GetTick();
+  uint16_t n;
 
-  if (s_rx_rd == wr)
+  uart_rx_error_check(&huart1);          /* reception stopped by a UART error: start it again */
+  n = uart_rx_available(&huart1);
+
+  if (n == 0U)
   {
     if ((s_state != ST_SYNC1) && ((now - s_last_byte_ms) > FRAME_TIMEOUT_MS))
     {
@@ -302,10 +300,8 @@ void Comm_Poll(void)
   }
 
   s_last_byte_ms = now;
-  while (s_rx_rd != wr)
+  while (n-- != 0U)
   {
-    uint8_t b = s_rx_ring[s_rx_rd];
-    s_rx_rd = (uint16_t)((s_rx_rd + 1U) % RX_RING_SIZE);
-    parse_byte(b);
+    parse_byte(uart_getchar(&huart1));
   }
 }

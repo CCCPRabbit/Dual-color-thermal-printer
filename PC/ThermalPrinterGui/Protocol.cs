@@ -278,7 +278,7 @@ namespace ThermalPrinterGui
 
     public class PrinterConfig
     {
-        public int EnergyBlackUj = 340;     // uJ at 25 C
+        public int EnergyBlackUj = 500;     // uJ per motor step (4 steps per dot line)
         public int EnergyColorUj = 340;     // uJ per motor step (round robin)
         public int TcBlackNj = 2700;        // nJ per deg C
         public int TcColorNj = 2700;

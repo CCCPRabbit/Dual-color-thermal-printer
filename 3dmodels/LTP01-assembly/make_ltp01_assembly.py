@@ -3,15 +3,19 @@
 LTP01-245-11 printer - editable FreeCAD assembly with 3D-printable holders.
 
 Builds LTP01_printer_assembly.FCStd (FreeCAD 1.1, Assembly workbench):
-    Params            spreadsheet: fit / fastener / blade sizes - edit, then Recompute
+    Params            spreadsheet: fit / fastener / tear edge sizes - edit, then Recompute
     LTP01_Printer_Assembly
         Joints        Ground_LTP01, Ground_PaperHolder, Ground_CutterHolder,
                       Hinge (revolute: platen holder door <-> paper holder)
         LTP01-245-11  mechanism (purchased part, imported from ../LTP01-245-11)
         PaperHolder   PartDesign body - printed base the printer screws onto
         PlatenHolder  PartDesign body - printed door that carries the platen unit
-        CutterHolder  PartDesign body - printed carrier for a steel tear-off blade
-        PaperRoll     reference only (25 mm roll), TearBlade reference only
+        CutterHolder  PartDesign body - printed tear-off bar with a straight bevelled edge
+        PaperRoll     reference only (25 mm roll)
+        Thermal_Printer_PCB  controller board (KiCad export, ../PCB), under the printer
+The paper holder has a flat underside (prints flat on the bed). Four flat tabs carry the
+PCB on 12 mm M3 hex standoffs (F-F) at the board's mounting holes; the LTP01 FPC
+drops behind the printer into J3. J1/J2 sit in front of the holder, free from above.
 Every printed part is a PartDesign Body built from fully constrained sketches
 (pads/pockets), so it can be edited in FreeCAD like a hand-made model.
 
@@ -23,13 +27,14 @@ Run (needs the FreeCAD GUI for colours; off-screen, no window):
 Result/errors: make_ltp01_assembly.log
 
 Design rules from the LTP01-245-11/12/18 Technical Reference (chapter 6):
-    6-1  printer located by bosses (h 0.7) in #1/#2, secured with M2 screws in A/B:
+    6-1  printer located by bosses (h 0.7) in #1/#2, held by a fixing hook in concave C,
+         secured with M2 screws in A/B:
          A is 8.9 behind the #1/#2 line next to #2, B is 20.5 behind it at the far end
     6-2  platen holder 58 wide, shaft seat dia 3.5 (+0.1), entry 2.9, paper guide
     6-3  hinge axis 50..150 from the platen centre, 11 deg below horizontal
     6-4  paper enters at 22 deg from the roll, leaves at 60..90 deg
     6-5  paper guide walls 59 (+0.2) apart
-    6-7  cutter above the paper exit on the head side, blade bevel on the underside,
+    6-7  cutter above the paper exit on the head side, tear edge bevelled on the underside,
          clear of the platen unit when it is set/released
 Coordinates: as ../LTP01-245-11/LTP01-245-11.step - origin left/front/bottom of the
 printer, +X across the paper (motor right), +Y back, +Z up, printer base at Z = 0.
@@ -43,6 +48,8 @@ import FreeCAD as App
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MECH_STEP = os.path.normpath(os.path.join(HERE, "..", "LTP01-245-11", "LTP01-245-11.step"))
+# kicad-cli pcb export step --subst-models --user-origin 191x110mm  (origin = J3 centre)
+PCB_STEP = os.path.normpath(os.path.join(HERE, "..", "PCB", "Thermal_Printer_PCB.step"))
 NAME = "LTP01_printer_assembly"
 V = App.Vector
 
@@ -53,12 +60,16 @@ PARAMS = [  # alias, value, note
     ("BossH", 0.7, "boss height 0.7 +/-0.1 (Fig 6-1)"),
     ("PilotD", 1.7, "M2 self-tapping pilot hole"),
     ("MountD", 2.4, "M2 clearance hole"),
+    ("HookW", 2.2, "fixing hook width, into concave C"),
+    ("HookSlot", 2.45, "gap under the hook lip, Fig 6-1: 2.3 +0.15"),
+    ("HookLip", 2.2, "hook lip reach over the printer, Fig 6-1: 2.3 +0.1/-0.2"),
+    ("HookH", 4.7, "hook height above the mounting surface (Fig 6-1)"),
     ("PinD", 3.2, "hinge hole, M3 screw or 3 mm pin"),
     ("SeatD", 3.55, "platen shaft seat (shaft dia 3.4), Fig 6-2: 3.5 +0.1"),
     ("SnapNeck", 2.95, "snap entry width, Fig 6-2: 2.9 +0.1"),
-    ("BladeL", 62.0, "steel tear blade length (along X)"),
-    ("BladeW", 8.0, "steel tear blade width (front-back)"),
-    ("BladeT", 0.5, "steel tear blade thickness"),
+    ("PcbScrewD", 3.4, "M3 clearance hole in the PCB tabs (screw into the standoff)"),
+    ("TabT", 3.0, "PCB mounting tab thickness"),
+    ("EdgeAngle", 45.0, "tear edge underside bevel, deg from horizontal (Fig 6-7); below 45 needs support"),
 ]
 P = {a: v for a, v, _ in PARAMS}
 
@@ -81,10 +92,32 @@ PX0, PX1 = MID - 29.5, MID + 29.5          # paper guide walls, 59 apart
 ARM_X = (MID - 29.0, MID + 29.0 - 2.0)     # 58 overall, arms 2 thick
 LID_T = 2.5
 MECH_TOP = 15.3
-CUT_FRONT = 10.5          # blade edge: 0.7 behind the nip (Y 9.8)
+CUT_FRONT = 10.5          # tooth tips: 0.7 behind the nip (Y 9.8)
 CUT_Z0, CUT_T = 16.0, 3.5
+HOOK_X = 6.0 + 57.95       # fixing hook centre (Fig 6-1: 57.95 from the hole next to A)
+HOOK_Y = 10.0 - 10.3       # hook inner face, 10.3 in front of the #1/#2 line
 POST_X = ((-4.0, -1.0), (W + 0.5, W + 3.5))
 POST_Y = (12.0, 30.0)
+# PCB under the printer, turned 90 deg: board +x -> printer +Y, board +y (down in KiCad) -> printer +X.
+# J3 (SFW30S vertical) sits behind the printer under the FPC end; its centre line = FPC centre line.
+PCB_J3 = (191.0, 110.0)    # J3 centre in KiCad board coordinates (= origin of the PCB STEP)
+PCB_XJ = 31.4              # printer X of J3 = FPC centre
+PCB_YJ = 43.5              # printer Y of J3: far enough forward that J1 clears the bin front;
+                           # the spare FPC length (~11 mm) forms a loop behind J3
+STANDOFF = 12.0            # M3 hex standoff between holder underside and board top
+PCB_HOLES_KICAD = [(104.0, 84.0), (196.0, 84.0), (104.0, 136.0), (196.0, 136.0)]
+PCB_J1_KICAD = (99.5, 110.7, 95.5, 106.5)   # J1 screw terminal courtyard (bx0, bx1, by0, by1), no 3D model
+PCB_J2_KICAD = (102.0, 115.19)              # J2 1x4 header centre
+
+
+def pcb_xy(bx, by):
+    """KiCad board coordinates -> printer X, Y."""
+    return (PCB_XJ + (by - PCB_J3[1]), PCB_YJ + (bx - PCB_J3[0]))
+
+
+PCB_HOLES = [pcb_xy(*h) for h in PCB_HOLES_KICAD]
+_j1 = [pcb_xy(PCB_J1_KICAD[i], PCB_J1_KICAD[j]) for i in (0, 1) for j in (2, 3)]
+PCB_J1_CRTYD = (min(p[0] for p in _j1), max(p[0] for p in _j1), min(p[1] for p in _j1), max(p[1] for p in _j1))
 
 R = ROLL_D / 2.0
 a22 = math.radians(22.0)
@@ -94,6 +127,7 @@ ROLL_Z = INLET[1] + t * math.sin(a22) + R * math.cos(a22)
 TANGENT_Y = ROLL_Y + R * math.sin(a22)
 BASE_Z = ROLL_Z - R - 1.0 - 2.5
 BIN_FRONT = ROLL_Y - R - 1.0 - 2.0
+PCB_TOP = BASE_Z - STANDOFF                  # board top
 ah = math.radians(HINGE_ANGLE)
 PIVOT = (CY - HINGE_L * math.cos(ah), CZ - HINGE_L * math.sin(ah))
 LID_UNDER = round(ROLL_Z + R + 1.5, 2)
@@ -202,9 +236,10 @@ def build():
         sk.Visibility = False
         return f
 
-    def pocket(body, name, sk, length=None, expr=None):
+    def pocket(body, name, sk, length=None, expr=None, reversed_=False):
         f = body.newObject("PartDesign::Pocket", name)
         f.Profile = sk
+        f.Reversed = reversed_
         if length is None:
             f.Type = "ThroughAll"
         else:
@@ -231,7 +266,7 @@ def build():
     # ================================================================ PaperHolder (base)
     base = doc.addObject("PartDesign::Body", "PaperHolder")
     sk = sketch(base, "SeatSketch", plane_xy(BASE_Z))
-    rect(sk, POST_X[0][0], -1.0, POST_X[1][1], 35.0)
+    rect(sk, POST_X[0][0], HOOK_Y - 2.5, POST_X[1][1], 35.0)
     pad(base, "Seat", sk, -BASE_Z)
     sk = sketch(base, "BinSketch", plane_xy(BASE_Z))
     rect(sk, PX0 - WALL, BIN_FRONT, PX1 + WALL, -0.2)   # 0.2 clear of the printer front
@@ -272,6 +307,34 @@ def build():
     for c in post_holes:
         circle(sk, c, P["PilotD"], "Params.PilotD")
     pocket(base, "PostHoles", sk, 8.0)
+    # fixing hook for concave C (Fig. 6-1, 6-5): post in front of the printer, lip over its ledge
+    sk = sketch(base, "FixingHookSketch", plane_yz(HOOK_X - P["HookW"] / 2.0))
+    lip_y = HOOK_Y + P["HookLip"]
+    idx = poly(sk, [(HOOK_Y - 2.0, 0.0), (HOOK_Y, 0.0), (HOOK_Y, P["HookSlot"]), (lip_y, P["HookSlot"]),
+                    (lip_y, P["HookH"] - 0.6), (lip_y - 0.6, P["HookH"]), (HOOK_Y - 2.0, P["HookH"])])
+    for v in (2, 3):
+        sk.setExpression("Constraints[%d]" % idx[v][1], "Params.HookSlot")
+    for v in (3, 4):
+        sk.setExpression("Constraints[%d]" % idx[v][0], "%.4f + Params.HookLip" % HOOK_Y)
+    sk.setExpression("Constraints[%d]" % idx[5][0], "%.4f + Params.HookLip - 0.6" % HOOK_Y)
+    sk.setExpression("Constraints[%d]" % idx[4][1], "Params.HookH - 0.6")
+    for v in (5, 6):
+        sk.setExpression("Constraints[%d]" % idx[v][1], "Params.HookH")
+    sk.setExpression("Placement.Base.x", "%.4f - Params.HookW / 2" % HOOK_X)
+    pad(base, "FixingHook", sk, P["HookW"], expr="Params.HookW")
+    # PCB mounting tabs: flat on the bed, flush with the underside, one per board hole;
+    # front tabs reach out of the bin front, rear tabs run back from the seat (FPC drops between them)
+    sk = sketch(base, "PcbTabSketch", plane_xy(BASE_Z))
+    for x, y in PCB_HOLES:
+        if y < 0:
+            rect(sk, x - 4.0, y - 4.0, x + 4.0, BIN_FRONT + 1.0)
+        else:
+            rect(sk, x - 4.0, 30.0, x + 4.0, y + 4.0)
+    pad(base, "PcbTabs", sk, P["TabT"], expr="Params.TabT")
+    sk = sketch(base, "PcbTabHoleSketch", plane_xy(BASE_Z))
+    for c in PCB_HOLES:
+        circle(sk, c, P["PcbScrewD"], "Params.PcbScrewD")
+    pocket(base, "PcbTabHoles", sk, reversed_=True)
 
     # ================================================================ PlatenHolder (door, Fig. 6-2)
     door = doc.addObject("PartDesign::Body", "PlatenHolder")
@@ -313,28 +376,27 @@ def build():
         pad(door, "Arm%s" % side, sk, 2.0)
     sk = sketch(door, "SeatSketch", plane_yz(DX1 + 5))
     circle(sk, (CY, CZ), P["SeatD"], "Params.SeatD")
-    idx = rect(sk, CY - P["SnapNeck"] / 2.0, CZ - 6.0, CY + P["SnapNeck"] / 2.0, CZ)
-    bind_rect(sk, idx, x0="%.4f - Params.SnapNeck / 2" % CY, x1="%.4f + Params.SnapNeck / 2" % CY)
     pocket(door, "ShaftSeat", sk)
+    sk = sketch(door, "SnapEntrySketch", plane_yz(DX1 + 5))   # separate sketch: overlapping wires pocket even-odd
+    # snap opening faces the head (+Y), square to the way the door lifts the platen
+    # (11 deg off vertical), so opening the door pulls the platen out of the printer with it
+    n2 = P["SnapNeck"] / 2.0
+    idx = poly(sk, [(CY, CZ - n2), (CY + 2.2, CZ - n2), (CY + 4.5, CZ - n2 - 1.0),
+                    (CY + 4.5, CZ + n2 + 1.0), (CY + 2.2, CZ + n2), (CY, CZ + n2)])
+    for v, sign, extra in ((0, "-", ""), (1, "-", ""), (2, "-", " - 1.0"), (3, "+", " + 1.0"), (4, "+", ""), (5, "+", "")):
+        sk.setExpression("Constraints[%d]" % idx[v][1], "%.4f %s Params.SnapNeck / 2%s" % (CZ, sign, extra))
+    pocket(door, "SnapEntry", sk)
 
     # ================================================================ CutterHolder (Fig. 6-7)
     cut = doc.addObject("PartDesign::Body", "CutterHolder")
     sk = sketch(cut, "PlateSketch", plane_yz(POST_X[0][0]))
-    bevel = 1.5                                            # underside bevel at the blade edge
-    poly(sk, [(CUT_FRONT, CUT_Z0 + CUT_T), (CUT_FRONT, CUT_Z0 + bevel), (CUT_FRONT + bevel, CUT_Z0),
-              (POST_Y[1], CUT_Z0), (POST_Y[1], CUT_Z0 + CUT_T)])
+    top = CUT_Z0 + CUT_T
+    # knife edge: flat top meets the underside bevel at the front line, no vertical land;
+    # printed upright the top layer forms the edge, sharp to one layer height
+    bev = CUT_T / math.tan(math.radians(P["EdgeAngle"]))
+    idx = poly(sk, [(CUT_FRONT, top), (CUT_FRONT + bev, CUT_Z0), (POST_Y[1], CUT_Z0), (POST_Y[1], top)])
+    sk.setExpression("Constraints[%d]" % idx[1][0], "%.4f + %.4f / tan(Params.EdgeAngle)" % (CUT_FRONT, CUT_T))
     pad(cut, "Plate", sk, POST_X[1][1] - POST_X[0][0])
-    sk = sketch(cut, "BladePocketSketch", plane_xy(CUT_Z0 + CUT_T))
-    bl, bw = P["BladeL"] + 0.4, P["BladeW"] + 0.3
-    idx = rect(sk, MID - bl / 2.0, CUT_FRONT, MID + bl / 2.0, CUT_FRONT + bw)
-    bind_rect(sk, idx, x0="%.4f - (Params.BladeL + 0.4) / 2" % MID, x1="%.4f + (Params.BladeL + 0.4) / 2" % MID,
-              y1="%.4f + Params.BladeW + 0.3" % CUT_FRONT)
-    pocket(cut, "BladePocket", sk, P["BladeT"] + 0.05, expr="Params.BladeT + 0.05")
-    clamp_y = CUT_FRONT + P["BladeW"] + 2.0
-    sk = sketch(cut, "ClampHoleSketch", plane_xy(CUT_Z0 + CUT_T))
-    for dx in (-P["BladeL"] / 2.0 + 8.0, P["BladeL"] / 2.0 - 8.0):
-        circle(sk, (MID + dx, clamp_y), P["PilotD"], "Params.PilotD")
-    pocket(cut, "ClampHoles", sk)
     sk = sketch(cut, "MountHoleSketch", plane_xy(CUT_Z0 + CUT_T))
     for c in post_holes:
         circle(sk, c, P["MountD"], "Params.MountD")
@@ -348,18 +410,24 @@ def build():
         if o.TypeId == "Sketcher::SketchObject":
             if o.solve() != 0 or getattr(o, "FullyConstrained", True) is False or o.MalformedConstraints:
                 bad.append((o.Name, "sketch", o.solve(), getattr(o, "FullyConstrained", "?")))
+    for b in (base, door, cut):
+        chain, f = [], b.Tip
+        while f is not None:
+            chain.append(f.Name)
+            f = getattr(f, "BaseFeature", None)
+        if len(chain) != len([o for o in b.Group if o.isDerivedFrom("PartDesign::Feature")]):
+            bad.append((b.Name, "feature chain", chain))
     log("feature problems: %s" % bad)
     assert not bad, bad
     for b in (base, door, cut):
         log("%-13s valid=%s solids=%d vol=%.0f" % (b.Name, b.Shape.isValid(), len(b.Shape.Solids), b.Shape.Volume))
+        if len(b.Shape.Solids) != 1:
+            log("  pieces: %s" % ["%.2f %s" % (x.Volume, x.BoundBox) for x in b.Shape.Solids])
         assert b.Shape.isValid() and len(b.Shape.Solids) == 1
 
     # ================================================================ references + mechanism
     roll = doc.addObject("Part::Feature", "PaperRoll")
     roll.Shape = Part.makeCylinder(R, 57.5, V(MID - 28.75, ROLL_Y, ROLL_Z), V(1, 0, 0))
-    blade = doc.addObject("Part::Feature", "TearBlade")
-    blade.Shape = Part.makeBox(P["BladeL"], P["BladeW"], P["BladeT"],
-                               V(MID - P["BladeL"] / 2.0, CUT_FRONT, CUT_Z0 + CUT_T - P["BladeT"] - 0.05))
     d = App.newDocument("mechsrc")
     Import.insert(MECH_STEP, d.Name)
     mech_parts = []
@@ -371,6 +439,32 @@ def build():
             else:
                 mech_parts.append((label, o.Shape.copy()))
     App.closeDocument(d.Name)
+    # PCB: board body + all components as one compound, moved from KiCad (J3 origin) into place
+    d = App.newDocument("pcbsrc")
+    Import.insert(PCB_STEP, d.Name)
+    pcb_board, pcb_parts = None, []
+    for o in d.Objects:
+        if o.TypeId == "Part::Feature" and o.Shape.Solids:
+            sh = o.Shape.copy()
+            sh.Placement = o.getGlobalPlacement()
+            if o.Label.endswith("_PCB"):
+                pcb_board = sh
+            else:
+                pcb_parts.append(sh)
+    App.closeDocument(d.Name)
+    pcb_move = App.Placement(V(PCB_XJ, PCB_YJ, PCB_TOP - pcb_board.BoundBox.ZMax), App.Rotation(V(0, 0, 1), 90))
+    pcb_board = pcb_board.transformGeometry(pcb_move.toMatrix())
+    pcb_parts = Part.makeCompound([sh.transformGeometry(pcb_move.toMatrix()) for sh in pcb_parts])
+    j1 = Part.makeBox(PCB_J1_CRTYD[1] - PCB_J1_CRTYD[0], PCB_J1_CRTYD[3] - PCB_J1_CRTYD[2], 10.5,
+                      V(PCB_J1_CRTYD[0], PCB_J1_CRTYD[2], PCB_TOP))
+    hexes = []
+    for x, y in PCB_HOLES:      # M3 hex standoff, 5.5 across flats, with its M3 thread bore
+        r6 = 5.5 / math.sqrt(3.0)
+        pts = [V(x + r6 * math.cos(math.radians(30 + 60 * k)), y + r6 * math.sin(math.radians(30 + 60 * k)), PCB_TOP)
+               for k in range(7)]
+        hx = Part.Face(Part.makePolygon(pts)).extrude(V(0, 0, STANDOFF))
+        hexes.append(hx.cut(Part.makeCylinder(1.25, STANDOFF, V(x, y, PCB_TOP))))
+    standoffs = Part.makeCompound(hexes)
     App.setActiveDocument(doc.Name)
     mech = doc.addObject("App::Part", "LTP01_245_11")
     mech.Label = "LTP01-245-11"
@@ -381,7 +475,8 @@ def build():
         "MotorCap": (0.92, 0.92, 0.88), "MotorBoss": (0.78, 0.78, 0.80), "FPCStiffener": (0.70, 0.60, 0.40),
         "FPCContacts": (0.95, 0.76, 0.30), "FPC": (0.86, 0.55, 0.12),
         "PaperHolder": (0.86, 0.86, 0.82), "PlatenHolder": (0.25, 0.42, 0.68), "CutterHolder": (0.85, 0.45, 0.15),
-        "PaperRoll": (0.97, 0.97, 0.95), "TearBlade": (0.60, 0.62, 0.66),
+        "PaperRoll": (0.97, 0.97, 0.95),
+        "PCB_Standoffs": (0.80, 0.68, 0.35), "PCB_Board": (0.10, 0.40, 0.20), "PCB_Components": (0.30, 0.30, 0.32), "PCB_J1": (0.15, 0.55, 0.30),
     }
 
     def colour_of(label):
@@ -399,9 +494,19 @@ def build():
     asm = doc.addObject("Assembly::AssemblyObject", "LTP01_Printer_Assembly")
     asm.Type = "Assembly"
     joints = asm.newObject("Assembly::JointGroup", "Joints")
-    for o in (mech, base, door, cut, roll, blade):
+    pcb = doc.addObject("App::Part", "Thermal_Printer_PCB")
+    for label, shape in (("PCB_Board", pcb_board), ("PCB_Components", pcb_parts), ("PCB_J1", j1),
+                         ("PCB_Standoffs", standoffs)):
+        o = doc.addObject("Part::Feature", label)
+        o.Label = label
+        o.Shape = shape
+        pcb.addObject(o)
+    pcb_leaves = [o for o in pcb.Group if o.TypeId == "Part::Feature"]
+    for o in (mech, base, door, cut, roll, pcb):
         asm.addObject(o)
-    for o in (base, door, cut, roll, blade):
+    for o in (base, door, cut, roll):
+        leaves.append((o.Label, o))
+    for o in pcb_leaves:
         leaves.append((o.Label, o))
     for label, o in leaves:
         if App.GuiUp:
@@ -410,7 +515,7 @@ def build():
         roll.ViewObject.Transparency = 40
     doc.recompute()
     for name, obj in (("Ground_LTP01", mech), ("Ground_PaperHolder", base), ("Ground_CutterHolder", cut),
-                      ("Ground_PaperRoll", roll), ("Ground_TearBlade", blade)):
+                      ("Ground_PaperRoll", roll), ("Ground_PCB", pcb)):
         g = joints.newObject("App::FeaturePython", name)
         JointObject.GroundedJoint(g, obj)
         if App.GuiUp:
@@ -449,10 +554,40 @@ def build():
     doc.recompute()
 
     # ================================================================ checks
-    mshape = Part.makeCompound([o.Shape for _, o in leaves[:len(mech_parts)]])
-
     def ov(a, b):
         return a.common(b).Volume
+
+    mshape = Part.makeCompound([o.Shape for _, o in leaves[:len(mech_parts)]])
+    pcbshape = Part.makeCompound([o.Shape for o in pcb_leaves])
+    comps = Part.makeCompound([pcb_parts, j1])
+    log("PCB board top %.2f, holes %s" % (pcb_board.BoundBox.ZMax, ["(%.1f, %.1f)" % h for h in PCB_HOLES]))
+    log("PCB parts: tallest top %.2f, clearance to paper holder %.2f"
+        % (comps.BoundBox.ZMax, comps.distToShape(base.Shape)[0]))
+    # standoffs: on bare board around each hole, under a tab, thread bore on the hole axis
+    for hx, (x, y) in zip(standoffs.Solids, PCB_HOLES):
+        top = Part.makeCylinder(2.5, 0.3, V(x, y, BASE_Z))
+        axis = Part.makeCylinder(1.2, 0.5, V(x, y, PCB_TOP - 0.5))
+        log("PCB standoff (%.1f, %.1f): tab above %.0f%%, hole axis clear of board %s, overlaps holder %.3f pcb %.3f"
+            % (x, y, 100.0 * top.common(base.Shape).Volume / top.Volume, axis.common(pcb_board).Volume < 1e-6,
+               ov(hx, base.Shape), ov(hx, Part.makeCompound([pcb_board, pcb_parts]))))
+    # J2 header + mating plug, and the J1 screw tops, need open space above them
+    jx, jy = pcb_xy(*PCB_J2_KICAD)
+    keep = Part.makeBox(12.0, 5.0, 12.0, V(jx - 6.0, jy - 2.5, PCB_TOP + 8.5))   # female header + wire exit
+    log("PCB J2 (%.1f, %.1f) plug space blocked by holder: %.3f mm3" % (jx, jy, ov(keep, base.Shape) + ov(keep, door.Shape)))
+    jx, jy = (PCB_J1_CRTYD[0] + PCB_J1_CRTYD[1]) / 2, (PCB_J1_CRTYD[2] + PCB_J1_CRTYD[3]) / 2
+    keep = Part.makeBox(PCB_J1_CRTYD[1] - PCB_J1_CRTYD[0], PCB_J1_CRTYD[3] - PCB_J1_CRTYD[2], 60.0,
+                        V(PCB_J1_CRTYD[0], PCB_J1_CRTYD[2], PCB_TOP + 10.5))
+    dopen = door.Shape.copy()
+    dopen.rotate(V(0, PIVOT[0], PIVOT[1]), V(1, 0, 0), 90)
+    log("PCB J1 courtyard Y %.1f..%.1f (bin front %.1f): space above blocked by paper holder %.3f, "
+        "by door closed %.3f / open 90 deg %.3f"
+        % (PCB_J1_CRTYD[2], PCB_J1_CRTYD[3], BIN_FRONT, ov(keep, base.Shape), ov(keep, door.Shape), ov(keep, dopen)))
+    # FPC: from the printer back (Y 32.7, Z 1.0) bent down into J3 (insertion 3.5)
+    j3 = [sh for sh in pcb_parts.Solids if abs(sh.BoundBox.Center.y - PCB_YJ) < 3 and sh.BoundBox.XLength > 30]
+    j3_top = max(sh.BoundBox.ZMax for sh in j3) if j3 else PCB_TOP + 5.2
+    need = (PCB_YJ - 2.0 - 32.7) + math.pi + (1.0 - (j3_top - 3.5) - 2.0)
+    log("FPC: J3 top %.2f, needs %.1f mm behind the printer, has %.1f (+/-3) -> slack %.1f"
+        % (j3_top, need, 72.6 - 32.7, 72.6 - 32.7 - need))
 
     log("ROLL Y %.2f Z %.2f top %.2f | base Z %.2f | bin front %.2f | pivot %.2f %.2f | lid under %.2f"
         % (ROLL_Y, ROLL_Z, ROLL_Z + R, BASE_Z, BIN_FRONT, PIVOT[0], PIVOT[1], LID_UNDER))
@@ -461,7 +596,8 @@ def build():
         "door-cutter": ov(door.Shape, cut.Shape), "base-mech": ov(base.Shape, mshape),
         "cutter-mech": ov(cut.Shape, mshape), "cutter-base": ov(cut.Shape, base.Shape),
         "roll-base": ov(roll.Shape, base.Shape), "roll-door": ov(roll.Shape, door.Shape),
-        "blade-cutter": ov(blade.Shape, cut.Shape),
+        "pcb-base": ov(pcbshape, base.Shape), "pcb-door": ov(pcbshape, door.Shape),
+        "pcb-cutter": ov(pcbshape, cut.Shape), "pcb-mech": ov(pcbshape, mshape),
     }
     log("CHECK closed %s" % ", ".join("%s %.3f" % kv for kv in checks.items()))
     worst = max(checks.values())
@@ -471,6 +607,24 @@ def build():
         o1, o2, o3 = ov(dshape, base.Shape), ov(dshape, mshape), ov(dshape, cut.Shape)
         log("CHECK open %2d deg: door-base %.3f door-mech %.3f door-cutter %.3f" % (ang, o1, o2, o3))
         worst = max(worst, o1, o2, o3)
+    # the platen unit must leave with the door: swing it about the hinge and look for anything in its way
+    pnames = ("PlatenRoller", "PlatenShaft", "PlatenGear", "PlatenBearing")
+    platen = Part.makeCompound([o.Shape for l, o in leaves if l in pnames])
+    rest = [(l, o.Shape) for l, o in leaves[:len(mech_parts)] if l not in pnames]
+    pre = set(l for l, sh in rest if platen.common(sh).Volume > 1e-3)
+    log("PLATEN overlaps already when closed (model simplification, ignored): %s" % sorted(pre))
+    obst = Part.makeCompound([sh for l, sh in rest if l not in pre] + [base.Shape, cut.Shape])
+    seat_hold = []
+    for ang in (2, 5, 10, 20, 45, 90):
+        pshape = platen.copy()
+        pshape.rotate(V(0, PIVOT[0], PIVOT[1]), V(1, 0, 0), ang)
+        o = ov(pshape, obst)
+        log("PLATEN swing %2d deg: overlap %.3f, clearance %.2f" % (ang, o, pshape.distToShape(obst)[0]))
+        worst = max(worst, o)
+    # direction the platen moves when the door opens vs the snap opening (+Y): must be ~90 deg
+    tdir = V(0, -(CZ - PIVOT[1]), CY - PIVOT[0]).normalize()
+    log("PLATEN lift direction (Y,Z) = (%.3f, %.3f): %.1f deg from the snap opening"
+        % (tdir.y, tdir.z, math.degrees(tdir.getAngle(V(0, 1, 0)))))
     # paper path: 60 and 90 deg exit lines and the inlet lines must not run through printed parts
     paper = []
     for deg in (60, 90):      # exit angle measured from horizontal, leaning toward the front (-Y)

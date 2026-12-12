@@ -1,0 +1,4 @@
+../Core/Src/uart_dma_fifo.c:17:19:uart_rx_init	1
+../Core/Src/uart_dma_fifo.c:22:10:uart_rx_available	1
+../Core/Src/uart_dma_fifo.c:27:9:uart_getchar	1
+../Core/Src/uart_dma_fifo.c:35:6:uart_rx_error_check	2

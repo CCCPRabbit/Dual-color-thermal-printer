@@ -10,6 +10,7 @@
 #include "hw.h"
 
 extern ADC_HandleTypeDef hadc1;
+extern TIM_HandleTypeDef htim2;
 
 #define ADC_SAMPLES          2U
 #define ADC_FULL_SCALE       4095U
@@ -140,13 +141,9 @@ void HW_Init(void)
   g_reset_cause = RCC->CSR;
   RCC->CSR |= RCC_CSR_RMVF;
 
-  /* TIM2: free running microsecond counter. Timer clock = 2 * PCLK1 (APB1 prescaler is 2). */
-  __HAL_RCC_TIM2_CLK_ENABLE();
-  TIM2->CR1 = 0;
-  TIM2->PSC = (uint16_t)((HAL_RCC_GetPCLK1Freq() * 2U) / 1000000U - 1U);
-  TIM2->ARR = 0xFFFFU;
-  TIM2->EGR = TIM_EGR_UG;
-  TIM2->CR1 = TIM_CR1_CEN;
+  /* TIM2: free running microsecond counter, configured by CubeMX (MX_TIM2_Init):
+   * 72 MHz timer clock / (71 + 1) = 1 MHz, period 65535. Only started here. */
+  (void)HAL_TIM_Base_Start(&htim2);
 
   (void)HAL_ADCEx_Calibration_Start(&hadc1);
   HW_Measure();
@@ -158,20 +155,6 @@ void HW_Init(void)
 
   DBGMCU->CR |= DBGMCU_CR_DBG_IWDG_STOP;       /* freeze the watchdog while the debugger halts the core */
   HW_WatchdogFeed();
-
-#if HW_USE_IWDG
-  {
-    uint32_t guard = 200000U;
-    IWDG->KR = 0xCCCCU;                        /* start (also starts LSI) */
-    IWDG->KR = 0x5555U;                        /* unlock PR / RLR */
-    IWDG->PR = 0U;                             /* LSI / 4  -> ~10 kHz */
-    IWDG->RLR = 2000U;                         /* ~200 ms */
-    while ((IWDG->SR != 0U) && (guard-- != 0U))
-    {
-    }
-    IWDG->KR = 0xAAAAU;
-  }
-#endif
 }
 
 void HW_Poll(void)

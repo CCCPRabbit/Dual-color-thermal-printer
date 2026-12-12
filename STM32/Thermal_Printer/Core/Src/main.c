@@ -22,12 +22,12 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include <string.h>
+#include "uart_dma_fifo.h"
 #include "hw.h"
 #include "motor.h"
 #include "head.h"
 #include "printer.h"
 #include "comm.h"
-#include "pulse_test.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -46,7 +46,7 @@
 
 /* Private macro -------------------------------------------------------------*/
 /* USER CODE BEGIN PM */
-#define STEP_US   4654U
+
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
@@ -57,6 +57,7 @@ IWDG_HandleTypeDef hiwdg;
 SPI_HandleTypeDef hspi1;
 
 TIM_HandleTypeDef htim1;
+TIM_HandleTypeDef htim2;
 
 UART_HandleTypeDef huart1;
 DMA_HandleTypeDef hdma_usart1_rx;
@@ -74,6 +75,7 @@ static void MX_ADC1_Init(void);
 static void MX_SPI1_Init(void);
 static void MX_TIM1_Init(void);
 static void MX_IWDG_Init(void);
+static void MX_TIM2_Init(void);
 /* USER CODE BEGIN PFP */
 static void LED_Set(uint8_t on);
 static void LED_Task(void);
@@ -81,152 +83,7 @@ static void LED_Task(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-#include "head.h"
-#include "motor.h"
-#include "hw.h"
 
-#define STEP_US   4654U   /* slowest step of the accel table: safe from standstill */
-
-/* Heat the latched data once: 6 DST blocks one after another (<= 64 dots at a time). */
-static void heat_once(uint16_t pulse_us)
-{
-  uint8_t b;
-  for (b = 0U; b < HEAD_BLOCKS; b++)
-  {
-    Head_StrobeOn(Head_BlockMask(b));
-    HW_DelayUs(pulse_us);
-    Head_StrobeOff();
-  }
-}
-
-/* One motor step. If heat != 0 the head is activated during this step and
- * the step is held until the activation has finished (datasheet rule). */
-static void step_once(uint8_t heat, uint16_t pulse_us)
-{
-  uint16_t t0 = HW_Micros();
-
-  Motor_StepPulse();
-  if (heat)
-  {
-    heat_once(pulse_us);
-  }
-  while ((uint16_t)(HW_Micros() - t0) < STEP_US) { }
-  HW_WatchdogFeed();
-}
-
-
-uint8_t PreheatOneLine(const uint8_t *data, uint16_t e25_uJ, uint16_t tc_nJ)
-{
-  HeadPulseCtx ctx;
-  uint16_t pulse_us;
-  uint8_t i;
-
-  if (!HW_PaperPresent())        { return 1U; }
-
-  //Head_Power(1U);                           /* VP on */
-  //HAL_Delay(20U);
-  HW_Measure();                             /* VP and head temperature */
-  if (HW_ThermistorFault())      { Head_Power(0U); return 2U; }
-
-  if (Head_Load(data) != 0U)     { Head_Power(0U); return 3U; }   /* shift 384 bits + latch */
-
-  /* pulse width from VP, temperature and energy (datasheet equations) */
-  Head_PulsePrepare(&ctx, HW_VpMillivolt(), HW_HeadTempC10(), 2UL * STEP_US);
-  pulse_us = Head_PulseUs(&ctx, e25_uJ, tc_nJ, HEAD_MAX_SIMUL_DOTS, 3000U);
-
-  Motor_SetReverse(0U);
-  Motor_Enable();
-
-  /* feed at least one more dot line before stopping */
-  //for (i = 0U; i < 4U; i++) { step_once(0U, 0U); }
-
-  Head_StrobeOff();
-  //Head_Power(0U);
-
-  Motor_Disable();
-  return 0U;
-}
-
-uint8_t PrintOneLine(const uint8_t *data, uint16_t e25_uJ, uint16_t tc_nJ)
-{
-  HeadPulseCtx ctx;
-  uint16_t pulse_us;
-  uint8_t i;
-
-  if (!HW_PaperPresent())        { return 1U; }
-
-  Head_Power(1U);                           /* VP on */
-  HAL_Delay(20U);
-  HW_Measure();                             /* VP and head temperature */
-  if (HW_ThermistorFault())      { Head_Power(0U); return 2U; }
-
-  if (Head_Load(data) != 0U)     { Head_Power(0U); return 3U; }   /* shift 384 bits + latch */
-
-  /* pulse width from VP, temperature and energy (datasheet equations) */
-  Head_PulsePrepare(&ctx, HW_VpMillivolt(), HW_HeadTempC10(), 2UL * STEP_US);
-  pulse_us = Head_PulseUs(&ctx, e25_uJ, tc_nJ, HEAD_MAX_SIMUL_DOTS, 3000U);
-
-  Motor_SetReverse(0U);
-  Motor_Enable();
-
-  /* 1 dot line = 4 steps. The head is activated at step 1 and step 3
-   * (heat element height = half a dot line), same data both times. */
-  step_once(1U, pulse_us);
-  step_once(0U, 0U);
-  step_once(1U, pulse_us);
-  step_once(0U, 0U);
-
-  /* feed at least one more dot line before stopping */
-  //for (i = 0U; i < 4U; i++) { step_once(0U, 0U); }
-
-  Head_StrobeOff();
-  Head_Power(0U);
-  HAL_Delay(65U);                           /* stop step: hold the last phase 65 ms */
-  Motor_Disable();
-  return 0U;
-}
-
-/* Same as PrintOneLine() repeated 'lines' times, but the motor is NOT stopped between the
- * lines: identical data, pulse width and step / heat order, only the stop is missing.
- * 'lead_lines' blank dot lines are fed first so the print is separated from what is above
- * it and the heated lines start with the motor already running. */
-uint8_t PrintLinesContinuous(const uint8_t *data, uint16_t lines, uint16_t lead_lines, uint16_t e25_uJ)
-{
-  HeadPulseCtx ctx;
-  uint16_t pulse_us;
-  uint16_t n;
-
-  if (!HW_PaperPresent())        { return 1U; }
-
-  Head_Power(1U);                           /* VP on */
-  HAL_Delay(20U);
-  HW_Measure();                             /* VP and head temperature */
-  if (HW_ThermistorFault())      { Head_Power(0U); return 2U; }
-
-  if (Head_Load(data) != 0U)     { Head_Power(0U); return 3U; }   /* shift 384 bits + latch */
-
-  Head_PulsePrepare(&ctx, HW_VpMillivolt(), HW_HeadTempC10(), 2UL * STEP_US);
-  pulse_us = Head_PulseUs(&ctx, e25_uJ, 0U, HEAD_MAX_SIMUL_DOTS, 3000U);
-
-  Motor_SetReverse(0U);
-  Motor_Enable();
-
-  for (n = 0U; n < (uint16_t)(lead_lines * 4U); n++) { step_once(0U, 0U); }
-
-  for (n = 0U; n < lines; n++)
-  {
-    step_once(1U, pulse_us);
-    step_once(0U, 0U);
-    step_once(1U, pulse_us);
-    step_once(0U, 0U);
-  }
-
-  Head_StrobeOff();
-  Head_Power(0U);
-  HAL_Delay(65U);                           /* stop step: hold the last phase 65 ms */
-  Motor_Disable();
-  return 0U;
-}
 /* USER CODE END 0 */
 
 /**
@@ -242,7 +99,7 @@ int main(void)
   /* MCU Configuration--------------------------------------------------------*/
 
   /* Reset of all peripherals, Initializes the Flash interface and the Systick. */
-   HAL_Init();
+  HAL_Init();
 
   /* USER CODE BEGIN Init */
 
@@ -262,7 +119,8 @@ int main(void)
   MX_ADC1_Init();
   MX_SPI1_Init();
   MX_TIM1_Init();
-  //MX_IWDG_Init();
+  MX_IWDG_Init();
+  MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
   LED_Set(0);
   led_last_tick = HAL_GetTick();
@@ -275,10 +133,6 @@ int main(void)
   HW_WatchdogFeed();
   Printer_Init();
   Comm_Init();
-#if PULSE_TEST_ENABLE
-  PulseTest_Run();                 /* test selected by PULSE_TEST_MODE, runs once after reset */
-#endif
-
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -530,6 +384,51 @@ static void MX_TIM1_Init(void)
 
   /* USER CODE END TIM1_Init 2 */
   HAL_TIM_MspPostInit(&htim1);
+
+}
+
+/**
+  * @brief TIM2 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_TIM2_Init(void)
+{
+
+  /* USER CODE BEGIN TIM2_Init 0 */
+
+  /* USER CODE END TIM2_Init 0 */
+
+  TIM_ClockConfigTypeDef sClockSourceConfig = {0};
+  TIM_MasterConfigTypeDef sMasterConfig = {0};
+
+  /* USER CODE BEGIN TIM2_Init 1 */
+
+  /* USER CODE END TIM2_Init 1 */
+  htim2.Instance = TIM2;
+  htim2.Init.Prescaler = 71;
+  htim2.Init.CounterMode = TIM_COUNTERMODE_UP;
+  htim2.Init.Period = 65535;
+  htim2.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+  htim2.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+  if (HAL_TIM_Base_Init(&htim2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sClockSourceConfig.ClockSource = TIM_CLOCKSOURCE_INTERNAL;
+  if (HAL_TIM_ConfigClockSource(&htim2, &sClockSourceConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sMasterConfig.MasterOutputTrigger = TIM_TRGO_RESET;
+  sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
+  if (HAL_TIMEx_MasterConfigSynchronization(&htim2, &sMasterConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN TIM2_Init 2 */
+
+  /* USER CODE END TIM2_Init 2 */
 
 }
 

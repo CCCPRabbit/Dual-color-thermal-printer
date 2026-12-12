@@ -1,4 +1,4 @@
-../Core/Inc/hw.h:42:20:HW_SafeState	1
+../Core/Inc/hw.h:41:20:HW_SafeState	1
 ../Core/Src/stm32f1xx_it.c:70:6:NMI_Handler	1
 ../Core/Src/stm32f1xx_it.c:86:6:HardFault_Handler	1
 ../Core/Src/stm32f1xx_it.c:102:6:MemManage_Handler	1

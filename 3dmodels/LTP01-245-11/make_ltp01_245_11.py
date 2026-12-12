@@ -100,6 +100,11 @@ edges = [e for e in housing.Edges
 housing = housing.makeFillet(2.7, edges)                    # R2.7 (D)
 for (x, y, d) in (SCREW_L, REAR_HOLE):
     housing = housing.cut(hole_z(x, y, d))
+# concave C (Fig. 6-1): recess in the front face that the case fixing hook reaches into,
+# 57.95 from #2 (= 1.2 inside B), above a 2.3 high ledge the hook lip holds down
+CONCAVE_C = (SCREW_L[0] + 1.2, 2.6, 2.4, 2.3)          # centre x, width, depth, ledge height
+housing = housing.cut(box(CONCAVE_C[0] - CONCAVE_C[1] / 2, -1.0, CONCAVE_C[3],
+                          CONCAVE_C[0] + CONCAVE_C[1] / 2, CONCAVE_C[2], 5.5))
 add("GearHousing", housing, PLASTIC)
 
 # ---------------------------------------------------------------- sheet-metal frame
@@ -115,8 +120,11 @@ for (x, y, d) in (POS1, POS2, SCREW_R):
     frame = frame.cut(hole_z(x, y, d))
 # platen slot in the right wall
 frame = frame.cut(cyl_x(W - 3, W + 1, PLATEN_Y, PLATEN_Z, BEARING_D + 0.4))
-frame = frame.cut(box(W - 3, PLATEN_Y - (BEARING_D + 0.4) / 2, PLATEN_Z, W + 1,
-                      PLATEN_Y + (BEARING_D + 0.4) / 2, H + 1))
+# the slot leans 11 deg toward the front: the platen leaves along the arc of a holder
+# hinged 11 deg below horizontal in front of the printer (Fig. 6-3)
+slot = box(W - 3, PLATEN_Y - (BEARING_D + 0.4) / 2, PLATEN_Z, W + 1, PLATEN_Y + (BEARING_D + 0.4) / 2, H + 3)
+slot.rotate(V(0, PLATEN_Y, PLATEN_Z), V(1, 0, 0), 11.0)
+frame = frame.cut(slot)
 add("Frame", frame, STEEL)
 
 # ---------------------------------------------------------------- platen unit
