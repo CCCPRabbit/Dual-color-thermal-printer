@@ -29,7 +29,7 @@ Core/Src/comm.o: ../Core/Src/comm.c ../Core/Inc/comm.h ../Core/Inc/main.h \
  ../Drivers/STM32F1xx_HAL_Driver/Inc/stm32f1xx_hal_tim_ex.h \
  ../Drivers/STM32F1xx_HAL_Driver/Inc/stm32f1xx_hal_uart.h \
  ../Core/Inc/protocol.h ../Core/Inc/printer.h ../Core/Inc/protocol.h \
- ../Core/Inc/hw.h
+ ../Core/Inc/hw.h ../Core/Inc/uart_dma_fifo.h
 ../Core/Inc/comm.h:
 ../Core/Inc/main.h:
 ../Drivers/STM32F1xx_HAL_Driver/Inc/stm32f1xx_hal.h:
@@ -65,3 +65,4 @@ Core/Src/comm.o: ../Core/Src/comm.c ../Core/Inc/comm.h ../Core/Inc/main.h \
 ../Core/Inc/printer.h:
 ../Core/Inc/protocol.h:
 ../Core/Inc/hw.h:
+../Core/Inc/uart_dma_fifo.h:

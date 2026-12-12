@@ -85,7 +85,7 @@
  *  16  u16 underruns       18  u16 last black pulse (us)   20 u16 last color pulse (us)
  *
  * Config layout:
- *   0  u16 black energy at 25 C (uJ)        2  u16 color energy per motor step (uJ)
+ *   0  u16 black energy per motor step (uJ)       2  u16 color energy per motor step (uJ)
  *   4  u16 black temp coefficient (nJ/C)    6  u16 color temp coefficient (nJ/C)
  *   8  u16 max motor rate (pps)            10  u16 motor current (mA)
  *  12  u16 max strobe pulse (us)           14  u8  flags      15 u8 reserved

@@ -7,11 +7,10 @@
 
 #include "main.h"
 
-/* Independent watchdog. Resets -> VP_ON floats low (R16) -> head power off.
- * 0: the watchdog is configured and started by CubeMX (MX_IWDG_Init), this code only feeds it.
- * 1: HW_Init() starts it by register (~200 ms) - use only when IWDG is NOT enabled in CubeMX.
+/* Independent watchdog: always on. It is configured and started by CubeMX (MX_IWDG_Init:
+ * LSI / 4, reload 2000 -> about 200 ms) before HW_Init(); this code only feeds it.
+ * A reset makes VP_ON float low (R16) -> head power off.
  * The watchdog must be running before the head cable (J3) is connected. */
-#define HW_USE_IWDG        0
 
 /* RCC->CSR captured at boot (reset cause of the previous run). Watch it in the debugger:
  *   bit 29 IWDGRSTF = watchdog, bit 28 SFTRSTF = software/debugger,
@@ -46,7 +45,7 @@ static inline void HW_SafeState(void)
   GPIOB->BRR = ENABLE_Pin;            /* motor outputs Hi-Z */
 }
 
-/* Same as HAL_IWDG_Refresh(). Harmless when the watchdog is not running. */
+/* Same as HAL_IWDG_Refresh(). Must be called at least every 200 ms. */
 static inline void HW_WatchdogFeed(void)
 {
   IWDG->KR = 0xAAAAU;

@@ -1,5 +1,5 @@
-Core/Src/pulse_test.o: ../Core/Src/pulse_test.c ../Core/Inc/pulse_test.h \
- ../Core/Inc/main.h ../Drivers/STM32F1xx_HAL_Driver/Inc/stm32f1xx_hal.h \
+Core/Src/uart_dma_fifo.o: ../Core/Src/uart_dma_fifo.c ../Core/Inc/main.h \
+ ../Drivers/STM32F1xx_HAL_Driver/Inc/stm32f1xx_hal.h \
  ../Core/Inc/stm32f1xx_hal_conf.h \
  ../Drivers/STM32F1xx_HAL_Driver/Inc/stm32f1xx_hal_rcc.h \
  ../Drivers/STM32F1xx_HAL_Driver/Inc/stm32f1xx_hal_def.h \
@@ -27,10 +27,7 @@ Core/Src/pulse_test.o: ../Core/Src/pulse_test.c ../Core/Inc/pulse_test.h \
  ../Drivers/STM32F1xx_HAL_Driver/Inc/stm32f1xx_hal_spi.h \
  ../Drivers/STM32F1xx_HAL_Driver/Inc/stm32f1xx_hal_tim.h \
  ../Drivers/STM32F1xx_HAL_Driver/Inc/stm32f1xx_hal_tim_ex.h \
- ../Drivers/STM32F1xx_HAL_Driver/Inc/stm32f1xx_hal_uart.h \
- ../Core/Inc/hw.h ../Core/Inc/main.h ../Core/Inc/head.h \
- ../Core/Inc/protocol.h ../Core/Inc/motor.h
-../Core/Inc/pulse_test.h:
+ ../Drivers/STM32F1xx_HAL_Driver/Inc/stm32f1xx_hal_uart.h
 ../Core/Inc/main.h:
 ../Drivers/STM32F1xx_HAL_Driver/Inc/stm32f1xx_hal.h:
 ../Core/Inc/stm32f1xx_hal_conf.h:
@@ -61,8 +58,3 @@ Core/Src/pulse_test.o: ../Core/Src/pulse_test.c ../Core/Inc/pulse_test.h \
 ../Drivers/STM32F1xx_HAL_Driver/Inc/stm32f1xx_hal_tim.h:
 ../Drivers/STM32F1xx_HAL_Driver/Inc/stm32f1xx_hal_tim_ex.h:
 ../Drivers/STM32F1xx_HAL_Driver/Inc/stm32f1xx_hal_uart.h:
-../Core/Inc/hw.h:
-../Core/Inc/main.h:
-../Core/Inc/head.h:
-../Core/Inc/protocol.h:
-../Core/Inc/motor.h:
