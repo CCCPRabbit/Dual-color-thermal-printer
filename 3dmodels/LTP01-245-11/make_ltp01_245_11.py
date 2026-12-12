@@ -98,6 +98,10 @@ housing = box(0, 0, 0, HOUSING_X, D, H)
 edges = [e for e in housing.Edges
          if abs(e.BoundBox.YMin - D) < 1e-6 and abs(e.BoundBox.YMax - D) < 1e-6 and e.BoundBox.ZLength > 1]
 housing = housing.makeFillet(2.7, edges)                    # R2.7 (D)
+# the screw hole at the rear (B in Fig. 6-1) sits on a low ledge at the back of the gear
+# housing, so both set screws (A on the frame lug, B here) are the same M2 length
+B_LEDGE_H = 1.0
+housing = housing.cut(box(-1.0, REAR_HOLE[1] - 3.0, B_LEDGE_H, HOUSING_X + 1.0, D + 1.0, H + 1.0))
 for (x, y, d) in (SCREW_L, REAR_HOLE):
     housing = housing.cut(hole_z(x, y, d))
 # concave C (Fig. 6-1): recess in the front face that the case fixing hook reaches into,
