@@ -31,7 +31,10 @@
 #define BACKLASH_STEPS         48U      /* datasheet 3.3.6: feed >= 48 steps after power-up / platen handling */
 #define STEPS_PER_LINE         4U
 #define STROBE_GAP_US          20U
-#define STEP_MARGIN_US         100U     /* rest of a step after the heating has finished */
+/* Rest of a step after the heating has finished. Datasheet 3.5.5: the same heat element
+ * needs a pause of at least 500 us between two activations. A line with one black group
+ * only is the worst case: its pulse comes again right at the start of the next step. */
+#define STEP_MARGIN_US         500U
 #define RR_SLOT_US             30U      /* round robin slot (10 .. 30 us gave the same colour) */
 #define MAX_STEP_US            60000U
 /* Shortest step with colour dots. The round robin pass alone takes about 4 ms, so a line
