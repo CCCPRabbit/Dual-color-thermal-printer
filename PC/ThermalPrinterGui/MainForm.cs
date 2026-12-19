@@ -23,6 +23,12 @@ namespace ThermalPrinterGui
         private NumericUpDown nuEBlack, nuEColor, nuTcBlack, nuTcColor, nuPps, nuMotor, nuMaxPulse;
         private CheckBox ckPlaten, ckReverse;
         private Button btnApply;
+        // paper
+        private ComboBox cbPaper;
+        private Button btnPaperC1, btnPaperC2;
+        private Label lbTextHint;
+        private PaperType[] papers = PaperType.Presets();
+        private bool sourceIsPattern = true;
         // manual
         private NumericUpDown nuFeedMm;
         private Button btnFeed, btnClearErr;
@@ -97,10 +103,11 @@ namespace ThermalPrinterGui
 
         private NumericUpDown MakeNum(Control parent, string label, string unit, int y, int min, int max, int val, int step)
         {
-            MakeLabel(parent, label, 10, y, 150);
+            Label caption = MakeLabel(parent, label, 10, y, 150);
             NumericUpDown n = new NumericUpDown();
             n.Minimum = min; n.Maximum = max; n.Value = val; n.Increment = step;
             n.SetBounds(165, y, 70, 23);
+            n.Tag = caption;
             parent.Controls.Add(n);
             MakeLabel(parent, unit, 240, y, 50);
             return n;
@@ -148,30 +155,46 @@ namespace ThermalPrinterGui
             // ---- settings
             GroupBox gbCfg = new GroupBox();
             gbCfg.Text = "인쇄 설정";
-            gbCfg.SetBounds(8, 288, 304, 300);
-            nuEBlack = MakeNum(gbCfg, "검정 에너지 (스텝당)", "µJ", 22, 50, 600, 500, 5);
-            nuEColor = MakeNum(gbCfg, "오렌지 에너지 (스텝당)", "µJ", 49, 50, 600, 340, 5);
-            nuTcBlack = MakeNum(gbCfg, "검정 온도계수", "nJ/℃", 76, 0, 6000, 2700, 50);
-            nuTcColor = MakeNum(gbCfg, "오렌지 온도계수", "nJ/℃", 103, 0, 6000, 2700, 50);
-            nuPps = MakeNum(gbCfg, "모터 최고 속도", "pps", 130, 200, 2400, 800, 50);
-            nuMotor = MakeNum(gbCfg, "모터 전류", "mA", 157, 80, 450, 325, 5);
-            nuMaxPulse = MakeNum(gbCfg, "발열 시간 상한", "µs", 184, 200, 4000, 3000, 100);
+            gbCfg.SetBounds(8, 288, 304, 327);
+            // paper: the colours it develops (preview, test pattern, which pixels go to the 2nd colour)
+            MakeLabel(gbCfg, "용지 색", 10, 21, 50);
+            cbPaper = new ComboBox();
+            cbPaper.DropDownStyle = ComboBoxStyle.DropDownList;
+            foreach (PaperType p in papers) cbPaper.Items.Add(p.Title);
+            cbPaper.SelectedIndex = 0;
+            cbPaper.SetBounds(62, 21, 138, 23);
+            cbPaper.SelectedIndexChanged += delegate { OnPaperChanged(); };
+            btnPaperC1 = new Button();
+            btnPaperC1.SetBounds(206, 20, 42, 25);
+            btnPaperC1.FlatStyle = FlatStyle.Flat;
+            btnPaperC1.Click += delegate { PickPaperColor(1); };
+            btnPaperC2 = new Button();
+            btnPaperC2.SetBounds(252, 20, 42, 25);
+            btnPaperC2.FlatStyle = FlatStyle.Flat;
+            btnPaperC2.Click += delegate { PickPaperColor(2); };
+            nuEBlack = MakeNum(gbCfg, "검정 에너지 (스텝당)", "µJ", 49, 50, 600, 500, 5);
+            nuEColor = MakeNum(gbCfg, "오렌지 에너지 (스텝당)", "µJ", 76, 50, 600, 340, 5);
+            nuTcBlack = MakeNum(gbCfg, "검정 온도계수", "nJ/℃", 103, 0, 6000, 2700, 50);
+            nuTcColor = MakeNum(gbCfg, "오렌지 온도계수", "nJ/℃", 130, 0, 6000, 2700, 50);
+            nuPps = MakeNum(gbCfg, "모터 최고 속도", "pps", 157, 200, 2400, 800, 50);
+            nuMotor = MakeNum(gbCfg, "모터 전류", "mA", 184, 80, 450, 325, 5);
+            nuMaxPulse = MakeNum(gbCfg, "발열 시간 상한", "µs", 211, 200, 4000, 3000, 100);
             ckPlaten = new CheckBox();
             ckPlaten.Text = "플래튼 센서 사용 (LTP01-245-12 전용)";
-            ckPlaten.SetBounds(10, 213, 284, 20);
+            ckPlaten.SetBounds(10, 240, 284, 20);
             ckReverse = new CheckBox();
             ckReverse.Text = "모터 방향 반전";
-            ckReverse.SetBounds(10, 235, 284, 20);
+            ckReverse.SetBounds(10, 262, 284, 20);
             btnApply = new Button();
             btnApply.Text = "프린터에 적용";
-            btnApply.SetBounds(10, 262, 284, 27);
+            btnApply.SetBounds(10, 289, 284, 27);
             btnApply.Click += delegate { ApplyConfig(true); };
-            gbCfg.Controls.AddRange(new Control[] { ckPlaten, ckReverse, btnApply });
+            gbCfg.Controls.AddRange(new Control[] { cbPaper, btnPaperC1, btnPaperC2, ckPlaten, ckReverse, btnApply });
 
             // ---- manual
             GroupBox gbMan = new GroupBox();
             gbMan.Text = "수동 조작";
-            gbMan.SetBounds(8, 592, 304, 90);
+            gbMan.SetBounds(8, 619, 304, 90);
             MakeLabel(gbMan, "용지 이송", 10, 23, 60);
             nuFeedMm = new NumericUpDown();
             nuFeedMm.Minimum = 1; nuFeedMm.Maximum = 300; nuFeedMm.Value = 10;
@@ -209,7 +232,8 @@ namespace ThermalPrinterGui
             btnPattern.SetBounds(136, 10, 110, 27);
             btnPattern.Click += delegate
             {
-                SetSource(ImageConv.TestPattern(), "테스트 패턴");
+                SetSource(ImageConv.TestPattern(CurrentPaper), "테스트 패턴");
+                sourceIsPattern = true;
                 Log(link != null
                     ? "테스트 패턴을 미리보기에 불러왔습니다. [인쇄]를 누르면 출력합니다."
                     : "테스트 패턴을 미리보기에 불러왔습니다. 프린터를 연결한 뒤 [인쇄]를 누르세요.");
@@ -233,7 +257,7 @@ namespace ThermalPrinterGui
             tbText.Multiline = true;
             tbText.ScrollBars = ScrollBars.Vertical;
             tbText.AcceptsReturn = true;
-            tbText.Text = "듀얼컬러 프린터\r\n[R]이 줄은 오렌지로 인쇄\r\n검정 줄입니다.";
+            tbText.Text = "듀얼컬러 프린터\r\n[R]이 줄은 2번째 색으로 인쇄\r\n검정 줄입니다.";
             tbText.SetBounds(10, 10, 440, 140);
             tbText.TextChanged += delegate { RebuildImage(); };
             btnFont = new Button();
@@ -247,7 +271,7 @@ namespace ThermalPrinterGui
             cbAlign.SetBounds(460, 44, 100, 23);
             cbAlign.SelectedIndexChanged += delegate { RebuildImage(); };
             Label hint = new Label();
-            hint.Text = "줄 맨 앞에 [R] 을 붙이면\r\n그 줄은 오렌지로 인쇄됩니다.";
+            lbTextHint = hint;
             hint.SetBounds(460, 76, 220, 40);
             tpTxt.Controls.AddRange(new Control[] { tbText, btnFont, cbAlign, hint });
 
@@ -310,7 +334,8 @@ namespace ThermalPrinterGui
             Controls.Add(right);
             Controls.Add(left);
 
-            sourceBitmap = ImageConv.TestPattern();
+            sourceBitmap = ImageConv.TestPattern(CurrentPaper);
+            UpdatePaperUi();
         }
 
         private CheckBox MakeCheck(Control parent, string text, int x, int y, bool value)
@@ -333,6 +358,74 @@ namespace ThermalPrinterGui
                 return;
             }
             tbLog.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + msg + "\r\n");
+        }
+
+        // --------------------------------------------------------------- paper
+
+        private PaperType CurrentPaper
+        {
+            get
+            {
+                int i = (cbPaper != null) ? cbPaper.SelectedIndex : 0;
+                return papers[(i >= 0 && i < papers.Length) ? i : 0];
+            }
+        }
+
+        // Labels, colour buttons and the enabled state of the second colour follow the paper.
+        private void UpdatePaperUi()
+        {
+            PaperType p = CurrentPaper;
+            ((Label)nuEBlack.Tag).Text = p.Name1 + " 에너지 (스텝당)";
+            ((Label)nuEColor.Tag).Text = p.Name2 + " 에너지 (스텝당)";
+            ((Label)nuTcBlack.Tag).Text = p.Name1 + " 온도계수";
+            ((Label)nuTcColor.Tag).Text = p.Name2 + " 온도계수";
+            nuEColor.Enabled = p.HasSecond;
+            nuTcColor.Enabled = p.HasSecond;
+            btnPaperC1.BackColor = p.Color1;
+            btnPaperC2.BackColor = p.HasSecond ? p.Color2 : SystemColors.Control;
+            btnPaperC1.Enabled = p.Custom;
+            btnPaperC2.Enabled = p.Custom;
+            if (lbTextHint != null)
+            {
+                lbTextHint.Text = p.HasSecond
+                    ? "줄 맨 앞에 [R] 을 붙이면\r\n그 줄은 " + p.Name2 + "(으)로 인쇄됩니다."
+                    : "단색 용지입니다.\r\n[R] 줄도 " + p.Name1 + "(으)로 인쇄됩니다.";
+            }
+        }
+
+        // The paper changed: redraw the built-in pattern in its colours and convert again.
+        private void ApplyPaper()
+        {
+            UpdatePaperUi();
+            if (sourceIsPattern)
+            {
+                if (sourceBitmap != null) sourceBitmap.Dispose();
+                sourceBitmap = ImageConv.TestPattern(CurrentPaper);
+            }
+            RebuildImage();
+        }
+
+        private void OnPaperChanged()
+        {
+            if (loading || nuEBlack == null) return;
+            ApplyPaper();
+            SaveSettings();
+        }
+
+        // Custom paper only: choose the colour the paper develops.
+        private void PickPaperColor(int which)
+        {
+            PaperType p = CurrentPaper;
+            if (!p.Custom) return;
+            using (ColorDialog dlg = new ColorDialog())
+            {
+                dlg.FullOpen = true;
+                dlg.Color = (which == 1) ? p.Color1 : p.Color2;
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                if (which == 1) p.Color1 = dlg.Color; else p.Color2 = dlg.Color;
+            }
+            ApplyPaper();
+            SaveSettings();
         }
 
         private void UpdateUiState()
@@ -451,7 +544,8 @@ namespace ThermalPrinterGui
             lbPaper.ForeColor = s.Paper ? SystemColors.ControlText : Color.Red;
             lbPlaten.Text = s.PlatenOpen ? "열림 (또는 센서 없음)" : "닫힘";
             lbQueue.Text = s.QueueUsed + " / " + (s.QueueUsed + s.QueueFree) + " 줄";
-            lbPulse.Text = "검정 " + s.PulseBlackUs + " µs, 오렌지 " + s.PulseColorUs + " µs";
+            PaperType pp = CurrentPaper;
+            lbPulse.Text = pp.Name1 + " " + s.PulseBlackUs + " µs" + (pp.HasSecond ? ", " + pp.Name2 + " " + s.PulseColorUs + " µs" : "");
         }
 
         // ------------------------------------------------------------ settings
@@ -480,7 +574,8 @@ namespace ThermalPrinterGui
                 PrinterConfig used = l.SetConfig(ReadConfigFromUi());
                 if (verbose)
                 {
-                    Log("설정 적용: 검정 " + used.EnergyBlackUj + " µJ, 오렌지 " + used.EnergyColorUj + " µJ, " +
+                    PaperType pp = CurrentPaper;
+                    Log("설정 적용: " + pp.Name1 + " " + used.EnergyBlackUj + " µJ, " + (pp.HasSecond ? pp.Name2 + " " + used.EnergyColorUj + " µJ, " : "") +
                         used.MaxPps + " pps, " + used.MotorMa + " mA");
                 }
                 SaveSettings();
@@ -513,6 +608,10 @@ namespace ThermalPrinterGui
                 lines.Add("feed_after_mm=" + nuFeedAfter.Value);
                 lines.Add("mirror=" + (ckMirror.Checked ? 1 : 0));
                 lines.Add("rotate180=" + (ckRotate.Checked ? 1 : 0));
+                lines.Add("paper=" + cbPaper.SelectedIndex);
+                PaperType custom = papers[papers.Length - 1];
+                lines.Add("paper_c1=" + ColorTranslator.ToHtml(Color.FromArgb(custom.Color1.R, custom.Color1.G, custom.Color1.B)));
+                lines.Add("paper_c2=" + ColorTranslator.ToHtml(Color.FromArgb(custom.Color2.R, custom.Color2.G, custom.Color2.B)));
                 File.WriteAllLines(SettingsPath, lines.ToArray());
             }
             catch (Exception) { }
@@ -550,12 +649,21 @@ namespace ThermalPrinterGui
                             case "feed_after_mm": SetNum(nuFeedAfter, v); break;
                             case "mirror": ckMirror.Checked = v == "1"; break;
                             case "rotate180": ckRotate.Checked = v == "1"; break;
+                            case "paper":
+                            {
+                                int pi;
+                                if (int.TryParse(v, out pi) && pi >= 0 && pi < papers.Length) cbPaper.SelectedIndex = pi;
+                                break;
+                            }
+                            case "paper_c1": papers[papers.Length - 1].Color1 = ColorTranslator.FromHtml(v); break;
+                            case "paper_c2": papers[papers.Length - 1].Color2 = ColorTranslator.FromHtml(v); break;
                         }
                     }
                 }
             }
             catch (Exception) { }
             loading = false;
+            ApplyPaper();
         }
 
         // -------------------------------------------------------------- manual
@@ -597,6 +705,7 @@ namespace ThermalPrinterGui
         {
             if (sourceBitmap != null) sourceBitmap.Dispose();
             sourceBitmap = bmp;
+            sourceIsPattern = false;
             lbFile.Text = name;
             RebuildImage();
         }
@@ -644,6 +753,8 @@ namespace ThermalPrinterGui
                 o.Dither = ckDither.Checked;
                 o.MirrorX = ckMirror.Checked;
                 o.Rotate180 = ckRotate.Checked;
+                PaperType paper = CurrentPaper;
+                o.Paper = paper;
 
                 PrintImage img;
                 if (tabs.SelectedIndex == 1)
@@ -654,7 +765,8 @@ namespace ThermalPrinterGui
                     to.Threshold = 128;
                     to.MirrorX = o.MirrorX;
                     to.Rotate180 = o.Rotate180;
-                    using (Bitmap t = ImageConv.RenderText(tbText.Text, textFont, a))
+                    to.Paper = paper;
+                    using (Bitmap t = ImageConv.RenderText(tbText.Text, textFont, a, paper))
                     {
                         img = ImageConv.Convert(t, to);
                     }
@@ -667,10 +779,11 @@ namespace ThermalPrinterGui
 
                 printImage = img;
                 Image old = pbPreview.Image;
-                pbPreview.Image = img.ToPreview(Color.FromArgb(240, 130, 30));
+                pbPreview.Image = img.ToPreview(paper.Color1, paper.Color2);
                 if (old != null) old.Dispose();
                 lbInfo.Text = "미리보기: 384 × " + img.Height + " 도트 (" + (img.Height * MmPerLine).ToString("0.0") +
-                              " mm),  검정 " + img.CountDots(img.Black) + " 도트, 오렌지 " + img.CountDots(img.Color) + " 도트";
+                              " mm),  " + paper.Name1 + " " + img.CountDots(img.Black) + " 도트" +
+                              (paper.HasSecond ? ", " + paper.Name2 + " " + img.CountDots(img.Color) + " 도트" : "");
             }
             catch (Exception ex)
             {

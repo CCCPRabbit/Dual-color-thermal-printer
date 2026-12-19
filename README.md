@@ -1,3 +1,14 @@
+> [!WARNING]
+> **Overdrive Operation**
+>
+> A dual-color thermal print head was originally intended for this project. However, no suitable dual-color print head could be sourced, leaving the Seiko LTP01-245-11 as the only available option.
+>
+> To achieve dual-color printing, the LTP01-245-11 is operated beyond its manufacturer's specified electrical ratings (overdriven).
+>
+> This may cause excessive heat generation, accelerated print head degradation, or permanent damage.
+>
+> This is an experimental implementation. Use at your own risk.
+
 ## License
 
 This project is licensed under **CC-BY-NC-SA 4.0**.
